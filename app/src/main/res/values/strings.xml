@@ -1,0 +1,108 @@
+<resources>
+    <string name="app_name">ناسخ مكتبة الاستراحة</string>
+    <string name="app_subtitle">متصفح وناسخ مكتبة Emby الرسمي</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_movies">الأفلام</string>
+    <string name="tab_series">المسلسلات</string>
+    <string name="tab_seasons_episodes">المواسم والحلقات</string>
+    <string name="tab_downloads">التنزيلات</string>
+    <string name="tab_settings">الإعدادات</string>
+
+    <!-- Connection Status -->
+    <string name="status_connected">متصل بالخادم</string>
+    <string name="status_connecting">جارٍ الاتصال…</string>
+    <string name="status_disconnected">غير متصل</string>
+    <string name="status_reauthenticating">جارٍ تجديد الجلسة…</string>
+    <string name="status_session_expired">انتهت صلاحية الجلسة</string>
+
+    <!-- Auth -->
+    <string name="action_login">تسجيل الدخول</string>
+    <string name="action_logout">تسجيل الخروج</string>
+    <string name="action_test_connection">اختبار الاتصال</string>
+    <string name="action_save_settings">حفظ الإعدادات</string>
+    <string name="action_clear_credentials">مسح بيانات الدخول المحفوظة</string>
+    <string name="action_refresh">تحديث المكتبة</string>
+    <string name="label_server_url">عنوان خادم Emby</string>
+    <string name="label_username">اسم المستخدم</string>
+    <string name="label_password">كلمة المرور</string>
+    <string name="label_remember_password">حفظ كلمة المرور مشفّرة على الجهاز</string>
+    <string name="login_card_title">تسجيل الدخول إلى خادم Emby</string>
+    <string name="login_card_subtitle">استخدم حساب مستخدم عادي لتصفح الأفلام والمسلسلات المصرح بها فقط.</string>
+
+    <!-- Search & Sort -->
+    <string name="search_movies_placeholder">ابحث في الأفلام بالاسم…</string>
+    <string name="search_series_placeholder">ابحث في المسلسلات بالاسم…</string>
+    <string name="search_episodes_placeholder">ابحث في الحلقات بالاسم…</string>
+    <string name="sort_name_asc">الاسم (أ ← ي)</string>
+    <string name="sort_name_desc">الاسم (ي ← أ)</string>
+    <string name="sort_date_desc">الأحدث إضافةً</string>
+    <string name="sort_date_asc">الأقدم إضافةً</string>
+
+    <!-- Selection & Queue -->
+    <string name="action_select_all">تحديد الكل</string>
+    <string name="action_deselect_all">إلغاء التحديد</string>
+    <string name="action_select_all_movies">تحديد جميع الأفلام</string>
+    <string name="action_select_whole_series">تحديد المسلسل بالكامل</string>
+    <string name="action_select_whole_season">تحديد الموسم بالكامل</string>
+    <string name="action_prepare_copy_queue">تجهيز قائمة النسخ</string>
+    <string name="action_clear_queue">تفريغ السجل</string>
+    <string name="action_back_to_series">العودة للمسلسلات</string>
+    <string name="action_back_to_seasons">العودة للمواسم</string>
+
+    <!-- Phase 3: Downloads, Storage & History -->
+    <string name="action_start_downloads">بدء التنزيل</string>
+    <string name="action_pause_all">إيقاف مؤقت للكل</string>
+    <string name="action_pause">إيقاف مؤقت</string>
+    <string name="action_resume">استئناف</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_choose_storage">اختيار مجلد / هارد خارجي</string>
+    <string name="action_default_storage">المسار الافتراضي</string>
+    <string name="label_storage_destination">وجهة الحفظ والمساحة المتوفرة</string>
+    <string name="label_parallel_downloads">التنزيل المتوازي</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_active">قيد التنزيل</string>
+    <string name="filter_paused">متوقف</string>
+    <string name="filter_completed">مكتمل</string>
+    <string name="filter_failed">فاشل</string>
+    <string name="status_dl_prepared">جاهز للتنزيل</string>
+    <string name="status_dl_queued">في الانتظار</string>
+    <string name="status_dl_downloading">قيد التنزيل</string>
+    <string name="status_dl_paused">متوقف مؤقتاً</string>
+    <string name="status_dl_completed">مكتمل وسليم</string>
+    <string name="status_dl_failed">فاشل</string>
+    <string name="status_dl_canceled">ملغى</string>
+    <string name="overwrite_dialog_title">ملفات موجودة مسبقاً</string>
+    <string name="overwrite_dialog_message">الملفات التالية موجودة بالفعل في وجهة الحفظ. هل توافق على استبدالها أم تفضّل تخطيها؟</string>
+    <string name="action_overwrite_existing">استبدال الموجود</string>
+    <string name="action_skip_existing">تخطي الموجود</string>
+
+    <!-- Empty States -->
+    <string name="empty_movies_title">لا توجد أفلام مطابقة</string>
+    <string name="empty_series_title">لا توجد مسلسلات مطابقة</string>
+    <string name="empty_seasons_title">اختر مسلسلاً لعرض مواسمه وحلقاته</string>
+    <string name="empty_seasons_subtitle">افتح أي مسلسل من تبويب «المسلسلات» لاستعراض المواسم والحلقات أو تحديد موسم كامل.</string>
+    <string name="empty_queue_title">قائمة النسخ وسجل التنزيلات فارغة</string>
+    <string name="empty_queue_subtitle">حدد الأفلام أو المسلسلات أو المواسم أو الحلقات ثم اضغط «تجهيز قائمة النسخ» للبدء.</string>
+
+    <!-- Settings -->
+    <string name="settings_server_section">إعدادات خادم Emby</string>
+    <string name="settings_download_section">إعدادات التنزيل وتنظيم المجلدات</string>
+    <string name="settings_folder_scheme_summary">يتم تنظيم الملفات تلقائياً مع الحفاظ على الامتداد الأصلي:\n• الأفلام: Movies/اسم الفيلم/اسم الفيلم.mp4\n• المسلسلات: TV Shows/اسم المسلسل/Season 01/S01E01.mp4</string>
+    <string name="settings_security_section">الأمان وحماية البيانات</string>
+    <string name="settings_security_summary">يتم تشفير كلمة المرور محلياً عبر Android Keystore (AES-256-GCM) ولا تُخزَّن أبداً كنص مكشوف، كما لا يُطبع رمز الجلسة (API Token) في السجلات أو رسائل الخطأ.</string>
+    <string name="settings_permissions_summary">التطبيق يتعامل حصرياً مع واجهة Emby API الرسمية وفق صلاحيات حساب المستخدم ولا يصل لأي مجلدات داخلية على الخادم.</string>
+
+    <!-- Accessibility Descriptions -->
+    <string name="cd_app_hero">خلفية مكتبة الأفلام الداكنة</string>
+    <string name="cd_poster_image">غلاف العمل</string>
+    <string name="cd_clear_search">مسح البحث</string>
+    <string name="cd_toggle_password">إظهار أو إخفاء كلمة المرور</string>
+    <string name="cd_remove_queue_item">إزالة العنصر من السجل</string>
+    <string name="cd_open_series">فتح مواسم المسلسل</string>
+    <string name="cd_open_season">فتح حلقات الموسم</string>
+    <string name="cd_decrease_concurrency">تقليل عدد التنزيلات المتوازية</string>
+    <string name="cd_increase_concurrency">زيادة عدد التنزيلات المتوازية</string>
+    <string name="cd_refresh_storage">تحديث المساحة المتوفرة</string>
+</resources>

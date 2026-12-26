@@ -1,0 +1,6 @@
+{
+  "name": "ناسخ مكتبة الاستراحة",
+  "description": "عميل عربي داكن لتصفح مكتبة Emby (الأفلام والمسلسلات والمواسم والحلقات) والتحديد الجماعي وتجهيز قوائم النسخ.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
