@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -93,6 +95,7 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
+import com.example.domain.model.AppMode
 import com.example.domain.model.ConnectionStatus
 import com.example.domain.model.EmbySession
 import com.example.domain.model.MediaFormatters
@@ -104,9 +107,12 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
 fun TopConnectionHeader(
+    appMode: AppMode,
+    portalUrl: String,
     connectionStatus: ConnectionStatus,
     session: EmbySession?,
     isRefreshing: Boolean,
+    onSelectAppMode: (AppMode) -> Unit,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -121,7 +127,7 @@ fun TopConnectionHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -134,69 +140,190 @@ fun TopConnectionHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    ConnectionStatusBadge(
-                        status = connectionStatus,
-                        session = session
-                    )
+                    if (appMode == AppMode.PORTAL) {
+                        PortalModeStatusBadge(portalUrl = portalUrl)
+                    } else {
+                        ConnectionStatusBadge(
+                            status = connectionStatus,
+                            session = session
+                        )
+                    }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (session != null) {
-                        IconButton(
-                            onClick = onRefresh,
-                            enabled = !isRefreshing,
-                            modifier = Modifier.testTag("header_refresh_button")
-                        ) {
-                            if (isRefreshing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
+                if (appMode == AppMode.EMBY) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (session != null) {
+                            IconButton(
+                                onClick = onRefresh,
+                                enabled = !isRefreshing,
+                                modifier = Modifier.testTag("header_refresh_button")
+                            ) {
+                                if (isRefreshing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = stringResource(R.string.action_refresh),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = onLogout,
+                                modifier = Modifier.testTag("header_logout_button")
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = stringResource(R.string.action_refresh),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    contentDescription = stringResource(R.string.action_logout),
+                                    tint = MaterialTheme.colorScheme.error
                                 )
                             }
-                        }
-
-                        IconButton(
-                            onClick = onLogout,
-                            modifier = Modifier.testTag("header_logout_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = stringResource(R.string.action_logout),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    } else {
-                        FilledTonalButton(
-                            onClick = onOpenSettings,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("header_settings_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Login,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.action_login))
+                        } else {
+                            FilledTonalButton(
+                                onClick = onOpenSettings,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("header_settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Login,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = stringResource(R.string.action_login))
+                            }
                         }
                     }
                 }
             }
+
+            // Sleek 2-mode pill toggle: Estiraha Portal (WebView) | Emby Library
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ModePillButton(
+                    label = stringResource(R.string.mode_portal),
+                    icon = Icons.Filled.Language,
+                    selected = appMode == AppMode.PORTAL,
+                    onClick = { onSelectAppMode(AppMode.PORTAL) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mode_portal_button")
+                )
+                ModePillButton(
+                    label = stringResource(R.string.mode_emby),
+                    icon = Icons.Filled.VideoLibrary,
+                    selected = appMode == AppMode.EMBY,
+                    onClick = { onSelectAppMode(AppMode.EMBY) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mode_emby_button")
+                )
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(MaterialTheme.colorScheme.outlineVariant)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PortalModeStatusBadge(portalUrl: String) {
+    val compactHost = portalUrl
+        .removePrefix("http://")
+        .removePrefix("https://")
+        .trimEnd('/')
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+            .testTag("portal_status_badge")
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondary)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "${stringResource(R.string.mode_portal)} • $compactHost",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ModePillButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
+        modifier = modifier.height(48.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

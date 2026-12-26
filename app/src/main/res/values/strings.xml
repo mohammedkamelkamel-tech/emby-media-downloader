@@ -94,6 +94,30 @@
     <string name="settings_security_summary">يتم تشفير كلمة المرور محلياً عبر Android Keystore (AES-256-GCM) ولا تُخزَّن أبداً كنص مكشوف، كما لا يُطبع رمز الجلسة (API Token) في السجلات أو رسائل الخطأ.</string>
     <string name="settings_permissions_summary">التطبيق يتعامل حصرياً مع واجهة Emby API الرسمية وفق صلاحيات حساب المستخدم ولا يصل لأي مجلدات داخلية على الخادم.</string>
 
+    <!-- Estiraha Second Portal (WebView + DownloadManager) -->
+    <string name="mode_portal">بوابة الاستراحة</string>
+    <string name="mode_emby">مكتبة Emby</string>
+    <string name="tab_portal">البوابة</string>
+    <string name="portal_detected_media_title">ملفات الفيديو المكتشفة في الصفحة</string>
+    <string name="portal_detected_media_empty">تصفّح أو شغّل أي فيلم أو حلقة داخل بوابة الاستراحة، وسيظهر رابط التنزيل المباشر هنا تلقائياً عند توفره، كما يتم التقاط روابط التنزيل مباشرةً عند الضغط عليها.</string>
+    <string name="action_clear_detected">مسح القائمة</string>
+    <string name="action_download_now">تنزيل</string>
+    <string name="portal_unreachable_title">تعذر الاتصال ببوابة الاستراحة</string>
+    <string name="downloads_section_portal">تنزيلات البوابة (DownloadManager)</string>
+    <string name="downloads_section_emby">تنزيلات Emby</string>
+    <string name="portal_downloads_empty_title">لا توجد تنزيلات من البوابة بعد</string>
+    <string name="portal_downloads_empty_subtitle">افتح «بوابة الاستراحة»، سجّل الدخول بحسابك، واضغط على أي رابط تنزيل أو اختر ملف فيديو لتنزيله عبر Android DownloadManager.</string>
+    <string name="settings_portal_section">إعدادات بوابة الاستراحة (WebView)</string>
+    <string name="label_portal_url">عنوان بوابة الاستراحة</string>
+    <string name="action_save_portal_url">حفظ عنوان البوابة</string>
+    <string name="action_reset_portal_url">استعادة العنوان الافتراضي</string>
+    <string name="action_clear_portal_cookies">مسح جلسة وملفات Cookies البوابة</string>
+    <string name="settings_portal_summary">يعمل التطبيق كعميل ويب لبوابة الاستراحة (http://30.10.10.10/) مع حفظ جلسة تسجيل الدخول وملفات Cookies وإدارة التنزيلات عبر Android DownloadManager دون تغيير إعدادات البوابة أو طلب صلاحيات إدارة السيرفر.</string>
+    <string name="cd_portal_back">رجوع في البوابة</string>
+    <string name="cd_portal_forward">تقدم في البوابة</string>
+    <string name="cd_portal_reload">تحديث صفحة البوابة</string>
+    <string name="cd_portal_home">العودة للصفحة الرئيسية للبوابة</string>
+
     <!-- Accessibility Descriptions -->
     <string name="cd_app_hero">خلفية مكتبة الأفلام الداكنة</string>
     <string name="cd_poster_image">غلاف العمل</string>

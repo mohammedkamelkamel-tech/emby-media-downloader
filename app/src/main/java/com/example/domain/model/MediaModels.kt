@@ -5,6 +5,7 @@ import java.util.Date
 import java.util.Locale
 
 enum class AppTab {
+    PORTAL,
     MOVIES,
     SERIES,
     SEASONS_EPISODES,

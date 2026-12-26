@@ -18,6 +18,7 @@ data class AppSettingsEntity(
     val maxConcurrentDownloads: Int = DEFAULT_CONCURRENCY,
     val downloadTreeUri: String = "",
     val downloadDisplayPath: String = "",
+    val portalUrl: String = UrlValidator.DEFAULT_PORTAL_URL,
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     companion object {
@@ -59,6 +60,34 @@ data class DownloadRecordEntity(
         const val STATUS_DOWNLOADING = "DOWNLOADING"
         const val STATUS_PAUSED = "PAUSED"
         const val STATUS_COMPLETED = "COMPLETED"
+        const val STATUS_FAILED = "FAILED"
+        const val STATUS_CANCELED = "CANCELED"
+    }
+}
+
+/**
+ * Tracks video downloads started from the Estiraha WebView portal via Android DownloadManager.
+ */
+@Entity(tableName = "portal_downloads")
+data class PortalDownloadEntity(
+    @PrimaryKey val systemDownloadId: Long,
+    val title: String,
+    val fileName: String,
+    val sourceUrl: String,
+    val refererUrl: String? = null,
+    val mimeType: String? = null,
+    val status: String = STATUS_PENDING,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val localUri: String = "",
+    val errorMessage: String? = null,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val STATUS_PENDING = "PENDING"
+        const val STATUS_RUNNING = "RUNNING"
+        const val STATUS_PAUSED = "PAUSED"
+        const val STATUS_SUCCESSFUL = "SUCCESSFUL"
         const val STATUS_FAILED = "FAILED"
         const val STATUS_CANCELED = "CANCELED"
     }

@@ -36,7 +36,7 @@ class AppContainer private constructor(context: Context) {
         AppDatabase::class.java,
         "estiraha_emby_downloader.db"
     )
-        .addMigrations(AppDatabase.MIGRATION_1_2)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
         .build()
 
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
@@ -81,6 +81,12 @@ class AppContainer private constructor(context: Context) {
         deviceIdProvider = { repository.getCurrentDeviceId() },
         reauthenticateProvider = { repository.reauthenticateSilently() }
     )
+
+    val portalDownloadManager: com.example.data.download.PortalDownloadManager =
+        com.example.data.download.PortalDownloadManager(
+            context = appContext,
+            portalDownloadDao = database.portalDownloadDao()
+        )
 
     /**
      * Authenticated Coil ImageLoader that attaches X-Emby-Token strictly to requests targeting

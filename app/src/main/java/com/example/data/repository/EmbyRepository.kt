@@ -35,7 +35,8 @@ data class LoadedSettings(
     val lastServerName: String,
     val maxConcurrentDownloads: Int,
     val downloadTreeUri: String,
-    val downloadDisplayPath: String
+    val downloadDisplayPath: String,
+    val portalUrl: String
 )
 
 class EmbyRepository(
@@ -67,7 +68,8 @@ class EmbyRepository(
             val initial = AppSettingsEntity(
                 serverUrl = UrlValidator.DEFAULT_SERVER_URL,
                 deviceId = activeDeviceId,
-                maxConcurrentDownloads = AppSettingsEntity.DEFAULT_CONCURRENCY
+                maxConcurrentDownloads = AppSettingsEntity.DEFAULT_CONCURRENCY,
+                portalUrl = UrlValidator.DEFAULT_PORTAL_URL
             )
             settingsDao.upsertSettings(initial)
             return LoadedSettings(
@@ -80,7 +82,8 @@ class EmbyRepository(
                 lastServerName = "",
                 maxConcurrentDownloads = initial.maxConcurrentDownloads,
                 downloadTreeUri = "",
-                downloadDisplayPath = ""
+                downloadDisplayPath = "",
+                portalUrl = initial.portalUrl
             )
         }
 
@@ -100,7 +103,8 @@ class EmbyRepository(
             lastServerName = existing.lastServerName,
             maxConcurrentDownloads = existing.maxConcurrentDownloads.coerceIn(1, 6),
             downloadTreeUri = existing.downloadTreeUri,
-            downloadDisplayPath = existing.downloadDisplayPath
+            downloadDisplayPath = existing.downloadDisplayPath,
+            portalUrl = existing.portalUrl.ifBlank { UrlValidator.DEFAULT_PORTAL_URL }
         )
     }
 
@@ -136,10 +140,25 @@ class EmbyRepository(
                 maxConcurrentDownloads = existing?.maxConcurrentDownloads ?: AppSettingsEntity.DEFAULT_CONCURRENCY,
                 downloadTreeUri = existing?.downloadTreeUri.orEmpty(),
                 downloadDisplayPath = existing?.downloadDisplayPath.orEmpty(),
+                portalUrl = existing?.portalUrl?.ifBlank { UrlValidator.DEFAULT_PORTAL_URL }
+                    ?: UrlValidator.DEFAULT_PORTAL_URL,
                 updatedAt = System.currentTimeMillis()
             )
         )
         return EmbyResult.Success(normalizedUrl)
+    }
+
+    suspend fun savePortalUrl(rawPortalUrl: String): EmbyResult<String> {
+        val normalized = UrlValidator.normalizePortalHomeUrl(rawPortalUrl)
+            ?: return EmbyResult.Error("عنوان بوابة الاستراحة غير صالح. يجب أن يبدأ بـ http:// أو https://")
+        val current = settingsDao.getSettingsOnce() ?: AppSettingsEntity(deviceId = activeDeviceId)
+        settingsDao.upsertSettings(
+            current.copy(
+                portalUrl = normalized,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        return EmbyResult.Success(normalized)
     }
 
     suspend fun saveDownloadPreferences(

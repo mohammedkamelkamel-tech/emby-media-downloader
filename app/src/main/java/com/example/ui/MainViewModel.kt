@@ -6,21 +6,28 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.download.DownloadStorageTarget
 import com.example.data.download.MediaDownloadEngine
+import com.example.data.download.PortalDownloadManager
+import com.example.data.download.PortalEnqueueResult
 import com.example.data.download.PreStartCheckResult
 import com.example.data.download.StorageTargetFactory
 import com.example.data.remote.EmbyResult
 import com.example.data.repository.EmbyRepository
+import com.example.domain.model.AppMode
 import com.example.domain.model.AppTab
 import com.example.domain.model.ConnectionStatus
 import com.example.domain.model.CopyQueueItem
+import com.example.domain.model.DetectedPortalMedia
 import com.example.domain.model.DownloadHistoryFilter
 import com.example.domain.model.DownloadStatus
+import com.example.domain.model.DownloadsSection
 import com.example.domain.model.EmbySession
 import com.example.domain.model.EpisodeItem
 import com.example.domain.model.LiveDownloadMetrics
 import com.example.domain.model.MediaFormatters
 import com.example.domain.model.MediaSortOption
 import com.example.domain.model.MovieItem
+import com.example.domain.model.PortalDownloadItem
+import com.example.domain.model.PortalDownloadStatus
 import com.example.domain.model.SeasonItem
 import com.example.domain.model.SelectionCheckState
 import com.example.domain.model.SeriesItem
@@ -31,10 +38,12 @@ import com.example.domain.selection.LibraryFilterSort
 import com.example.security.UrlValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,7 +54,17 @@ data class OverwriteConflictDialogState(
 )
 
 data class MainUiState(
-    val activeTab: AppTab = AppTab.MOVIES,
+    val appMode: AppMode = AppMode.PORTAL,
+    val activeTab: AppTab = AppTab.PORTAL,
+    val downloadsSection: DownloadsSection = DownloadsSection.PORTAL_MANAGER,
+
+    // Second Estiraha WebView Portal (http://30.10.10.10/)
+    val portalUrl: String = UrlValidator.DEFAULT_PORTAL_URL,
+    val portalUrlInput: String = UrlValidator.DEFAULT_PORTAL_URL,
+    val detectedPortalMedia: List<DetectedPortalMedia> = emptyList(),
+    val portalDownloads: List<PortalDownloadItem> = emptyList(),
+
+    // Emby Client state
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val session: EmbySession? = null,
     val serverPublicInfo: ServerPublicInfo? = null,
@@ -136,12 +155,16 @@ data class MainUiState(
         get() = copyQueue.count {
             it.downloadStatus == DownloadStatus.DOWNLOADING || it.downloadStatus == DownloadStatus.QUEUED
         }
+
+    val totalDownloadsBadgeCount: Int
+        get() = portalDownloads.size + copyQueue.size
 }
 
 class MainViewModel(
     private val repository: EmbyRepository,
     private val downloadEngine: MediaDownloadEngine,
-    private val storageTargetFactory: StorageTargetFactory
+    private val storageTargetFactory: StorageTargetFactory,
+    private val portalDownloadManager: PortalDownloadManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState())
@@ -161,6 +184,8 @@ class MainViewModel(
 
             _uiState.update {
                 it.copy(
+                    portalUrl = loaded.portalUrl,
+                    portalUrlInput = loaded.portalUrl,
                     serverUrlInput = loaded.serverUrl,
                     usernameInput = loaded.username,
                     hasSavedEncryptedPassword = loaded.hasSavedEncryptedPassword,
@@ -175,6 +200,27 @@ class MainViewModel(
         viewModelScope.launch {
             repository.observeCopyQueue().collect { queue ->
                 _uiState.update { it.copy(copyQueue = queue) }
+            }
+        }
+
+        viewModelScope.launch {
+            portalDownloadManager.observeDownloads().collect { items ->
+                _uiState.update { it.copy(portalDownloads = items) }
+            }
+        }
+
+        // Poll Android DownloadManager statuses smoothly while any portal download is in progress
+        viewModelScope.launch {
+            while (isActive) {
+                val hasActivePortal = _uiState.value.portalDownloads.any {
+                    it.status == PortalDownloadStatus.PENDING ||
+                        it.status == PortalDownloadStatus.RUNNING ||
+                        it.status == PortalDownloadStatus.PAUSED
+                }
+                if (hasActivePortal) {
+                    portalDownloadManager.syncDownloadStatuses()
+                }
+                delay(1500L)
             }
         }
 
@@ -205,9 +251,44 @@ class MainViewModel(
         }
     }
 
+    // --- Mode & Tab Navigation ---
+
+    fun selectAppMode(mode: AppMode) {
+        _uiState.update { state ->
+            val nextTab = when (mode) {
+                AppMode.PORTAL -> if (state.activeTab == AppTab.DOWNLOADS || state.activeTab == AppTab.SETTINGS) {
+                    state.activeTab
+                } else {
+                    AppTab.PORTAL
+                }
+                AppMode.EMBY -> if (state.activeTab == AppTab.PORTAL) AppTab.MOVIES else state.activeTab
+            }
+            val nextDownloadsSection = if (mode == AppMode.PORTAL) {
+                DownloadsSection.PORTAL_MANAGER
+            } else {
+                DownloadsSection.EMBY_ENGINE
+            }
+            state.copy(
+                appMode = mode,
+                activeTab = nextTab,
+                downloadsSection = nextDownloadsSection
+            )
+        }
+    }
+
     fun selectTab(tab: AppTab) {
         _uiState.update { it.copy(activeTab = tab) }
         if (tab == AppTab.DOWNLOADS) {
+            refreshStorageSpace()
+            refreshPortalDownloads()
+        }
+    }
+
+    fun selectDownloadsSection(section: DownloadsSection) {
+        _uiState.update { it.copy(downloadsSection = section) }
+        if (section == DownloadsSection.PORTAL_MANAGER) {
+            refreshPortalDownloads()
+        } else {
             refreshStorageSpace()
         }
     }
@@ -215,6 +296,154 @@ class MainViewModel(
     fun dismissBanner() {
         _uiState.update { it.copy(statusMessage = null, isStatusError = false) }
     }
+
+    // --- Second Estiraha WebView Portal & Android DownloadManager ---
+
+    fun updatePortalUrlInput(value: String) {
+        _uiState.update { it.copy(portalUrlInput = value) }
+    }
+
+    fun savePortalUrl() {
+        val raw = _uiState.value.portalUrlInput
+        viewModelScope.launch {
+            when (val res = repository.savePortalUrl(raw)) {
+                is EmbyResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            portalUrl = res.data,
+                            portalUrlInput = res.data,
+                            statusMessage = "تم حفظ عنوان بوابة الاستراحة: ${res.data}",
+                            isStatusError = false
+                        )
+                    }
+                }
+                is EmbyResult.Error -> {
+                    _uiState.update {
+                        it.copy(statusMessage = res.message, isStatusError = true)
+                    }
+                }
+            }
+        }
+    }
+
+    fun resetPortalUrlToDefault() {
+        _uiState.update { it.copy(portalUrlInput = UrlValidator.DEFAULT_PORTAL_URL) }
+        savePortalUrl()
+    }
+
+    fun clearPortalCookies() {
+        portalDownloadManager.clearPortalCookies {
+            _uiState.update {
+                it.copy(
+                    detectedPortalMedia = emptyList(),
+                    statusMessage = "تم مسح جلسة وملفات Cookies بوابة الاستراحة من الجهاز.",
+                    isStatusError = false
+                )
+            }
+        }
+    }
+
+    fun onPortalMediaDetected(media: DetectedPortalMedia) {
+        _uiState.update { state ->
+            if (state.detectedPortalMedia.any { it.url == media.url }) {
+                state
+            } else {
+                state.copy(
+                    detectedPortalMedia = (listOf(media) + state.detectedPortalMedia).take(20)
+                )
+            }
+        }
+    }
+
+    fun clearDetectedPortalMedia() {
+        _uiState.update { it.copy(detectedPortalMedia = emptyList()) }
+    }
+
+    fun enqueuePortalDownload(
+        url: String,
+        refererUrl: String?,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?,
+        displayTitle: String?
+    ) {
+        val portalHome = _uiState.value.portalUrl
+        viewModelScope.launch {
+            when (
+                val result = portalDownloadManager.enqueuePortalDownload(
+                    rawUrl = url,
+                    portalHomeUrl = portalHome,
+                    refererUrl = refererUrl,
+                    userAgent = userAgent,
+                    contentDisposition = contentDisposition,
+                    mimeType = mimeType,
+                    displayTitle = displayTitle
+                )
+            ) {
+                is PortalEnqueueResult.Enqueued -> {
+                    _uiState.update {
+                        it.copy(
+                            downloadsSection = DownloadsSection.PORTAL_MANAGER,
+                            statusMessage = "بدأ تنزيل «${result.fileName}» عبر Android DownloadManager.",
+                            isStatusError = false
+                        )
+                    }
+                    portalDownloadManager.syncDownloadStatuses()
+                }
+                is PortalEnqueueResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            statusMessage = result.message,
+                            isStatusError = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun refreshPortalDownloads() {
+        viewModelScope.launch {
+            portalDownloadManager.syncDownloadStatuses()
+        }
+    }
+
+    fun cancelPortalDownload(systemDownloadId: Long) {
+        viewModelScope.launch {
+            portalDownloadManager.cancelDownload(systemDownloadId)
+        }
+    }
+
+    fun retryPortalDownload(item: PortalDownloadItem) {
+        enqueuePortalDownload(
+            url = item.sourceUrl,
+            refererUrl = item.refererUrl,
+            userAgent = null,
+            contentDisposition = null,
+            mimeType = item.mimeType,
+            displayTitle = item.title
+        )
+    }
+
+    fun removePortalDownload(systemDownloadId: Long) {
+        viewModelScope.launch {
+            portalDownloadManager.removeRecord(systemDownloadId)
+        }
+    }
+
+    fun clearPortalDownloads() {
+        viewModelScope.launch {
+            portalDownloadManager.clearAllRecords()
+            _uiState.update {
+                it.copy(
+                    statusMessage = "تم تفريغ سجل تنزيلات البوابة.",
+                    isStatusError = false
+                )
+            }
+        }
+    }
+
+    // --- Existing Emby Settings & Auth ---
 
     fun updateServerUrlInput(value: String) {
         _uiState.update { it.copy(serverUrlInput = value) }
@@ -285,7 +514,7 @@ class MainViewModel(
                         it.copy(
                             serverUrlInput = result.data,
                             hasSavedEncryptedPassword = refreshed.hasSavedEncryptedPassword,
-                            statusMessage = "تم حفظ إعدادات الخادم في قاعدة البيانات المحلية.",
+                            statusMessage = "تم حفظ إعدادات خادم Emby في قاعدة البيانات المحلية.",
                             isStatusError = false
                         )
                     }
@@ -772,9 +1001,10 @@ class MainViewModel(
             _uiState.update {
                 it.copy(
                     activeTab = AppTab.DOWNLOADS,
+                    downloadsSection = DownloadsSection.EMBY_ENGINE,
                     selection = BatchSelectionState(),
                     statusMessage = if (savedCount > 0) {
-                        "تمت إضافة $savedCount عنصر إلى قائمة التنزيلات (مع الحفاظ على المكتمل مسبقاً)."
+                        "تمت إضافة $savedCount عنصر إلى قائمة تنزيلات Emby (مع الحفاظ على المكتمل مسبقاً)."
                     } else {
                         "جميع العناصر المحددة مكتملة أو قيد التنزيل بالفعل."
                     },
@@ -784,7 +1014,7 @@ class MainViewModel(
         }
     }
 
-    // --- Phase 3: Storage, Concurrency, Download Controls & History ---
+    // --- Phase 3 Emby Storage, Concurrency, Download Controls & History ---
 
     fun refreshStorageSpace() {
         viewModelScope.launch {
@@ -1029,11 +1259,17 @@ class MainViewModel(
     class Factory(
         private val repository: EmbyRepository,
         private val downloadEngine: MediaDownloadEngine,
-        private val storageTargetFactory: StorageTargetFactory
+        private val storageTargetFactory: StorageTargetFactory,
+        private val portalDownloadManager: PortalDownloadManager
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository, downloadEngine, storageTargetFactory) as T
+            return MainViewModel(
+                repository = repository,
+                downloadEngine = downloadEngine,
+                storageTargetFactory = storageTargetFactory,
+                portalDownloadManager = portalDownloadManager
+            ) as T
         }
     }
 }

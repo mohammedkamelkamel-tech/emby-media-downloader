@@ -68,8 +68,10 @@ import com.example.domain.download.DownloadPathOrganizer
 import com.example.domain.model.CopyQueueItem
 import com.example.domain.model.DownloadHistoryFilter
 import com.example.domain.model.DownloadStatus
+import com.example.domain.model.DownloadsSection
 import com.example.domain.model.LiveDownloadMetrics
 import com.example.domain.model.MediaFormatters
+import com.example.domain.model.PortalDownloadItem
 import com.example.domain.model.StorageSpaceInfo
 import com.example.ui.MainUiState
 import com.example.ui.OverwriteConflictDialogState
@@ -81,6 +83,12 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 fun DownloadsScreen(
     state: MainUiState,
     imageLoader: ImageLoader,
+    onSelectSection: (DownloadsSection) -> Unit,
+    onRefreshPortalDownloads: () -> Unit,
+    onCancelPortalDownload: (Long) -> Unit,
+    onRetryPortalDownload: (PortalDownloadItem) -> Unit,
+    onRemovePortalDownload: (Long) -> Unit,
+    onClearPortalDownloads: () -> Unit,
     onFolderPicked: (Uri) -> Unit,
     onResetDefaultFolder: () -> Unit,
     onRefreshStorageSpace: () -> Unit,
@@ -116,31 +124,86 @@ fun DownloadsScreen(
         )
     }
 
-    val allItems = state.copyQueue
-    val visibleItems = state.filteredDownloadHistory
-    val completedCount = allItems.count { it.downloadStatus == DownloadStatus.COMPLETED }
-    val activeCount = allItems.count {
-        it.downloadStatus == DownloadStatus.DOWNLOADING ||
-            it.downloadStatus == DownloadStatus.QUEUED ||
-            it.downloadStatus == DownloadStatus.PREPARED
-    }
-    val pausedCount = allItems.count { it.downloadStatus == DownloadStatus.PAUSED }
-    val failedCount = allItems.count {
-        it.downloadStatus == DownloadStatus.FAILED || it.downloadStatus == DownloadStatus.CANCELED
-    }
-    val totalBytes = allItems.sumOf { it.effectiveTotalBytes }
-    val completedBytes = allItems.filter { it.downloadStatus == DownloadStatus.COMPLETED }
-        .sumOf { it.effectiveTotalBytes }
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Section switcher: Android DownloadManager (Portal) | Emby Engine
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = state.downloadsSection == DownloadsSection.PORTAL_MANAGER,
+                onClick = { onSelectSection(DownloadsSection.PORTAL_MANAGER) },
+                label = {
+                    Text(
+                        text = "${stringResource(R.string.downloads_section_portal)} (${state.portalDownloads.size})",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("downloads_section_portal_chip")
+            )
+            FilterChip(
+                selected = state.downloadsSection == DownloadsSection.EMBY_ENGINE,
+                onClick = { onSelectSection(DownloadsSection.EMBY_ENGINE) },
+                label = {
+                    Text(
+                        text = "${stringResource(R.string.downloads_section_emby)} (${state.copyQueue.size})",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("downloads_section_emby_chip")
+            )
+        }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("downloads_screen_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // 1. Storage Destination, Free Space & Parallel Concurrency Card
-        item(key = "storage_card") {
+        if (state.downloadsSection == DownloadsSection.PORTAL_MANAGER) {
+            Box(modifier = Modifier.weight(1f)) {
+                PortalDownloadsList(
+                    downloads = state.portalDownloads,
+                    onRefreshStatuses = onRefreshPortalDownloads,
+                    onCancelDownload = onCancelPortalDownload,
+                    onRetryDownload = onRetryPortalDownload,
+                    onRemoveDownload = onRemovePortalDownload,
+                    onClearAll = onClearPortalDownloads
+                )
+            }
+            return
+        }
+
+        val allItems = state.copyQueue
+        val visibleItems = state.filteredDownloadHistory
+        val completedCount = allItems.count { it.downloadStatus == DownloadStatus.COMPLETED }
+        val activeCount = allItems.count {
+            it.downloadStatus == DownloadStatus.DOWNLOADING ||
+                it.downloadStatus == DownloadStatus.QUEUED ||
+                it.downloadStatus == DownloadStatus.PREPARED
+        }
+        val pausedCount = allItems.count { it.downloadStatus == DownloadStatus.PAUSED }
+        val failedCount = allItems.count {
+            it.downloadStatus == DownloadStatus.FAILED || it.downloadStatus == DownloadStatus.CANCELED
+        }
+        val totalBytes = allItems.sumOf { it.effectiveTotalBytes }
+        val completedBytes = allItems.filter { it.downloadStatus == DownloadStatus.COMPLETED }
+            .sumOf { it.effectiveTotalBytes }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("downloads_screen_list"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 1. Storage Destination, Free Space & Parallel Concurrency Card
+            item(key = "storage_card") {
             StorageAndConcurrencyCard(
                 storageSpaceInfo = state.storageSpaceInfo,
                 maxConcurrentDownloads = state.maxConcurrentDownloads,
@@ -348,6 +411,7 @@ fun DownloadsScreen(
                     onRemove = { onRemoveQueueItem(item.embyItemId) }
                 )
             }
+        }
         }
     }
 }

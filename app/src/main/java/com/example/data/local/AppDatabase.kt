@@ -94,14 +94,53 @@ interface DownloadRecordDao {
     suspend fun clearAll()
 }
 
+@Dao
+interface PortalDownloadDao {
+    @Query("SELECT * FROM portal_downloads ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<PortalDownloadEntity>>
+
+    @Query("SELECT * FROM portal_downloads ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<PortalDownloadEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: PortalDownloadEntity)
+
+    @Query(
+        """
+        UPDATE portal_downloads
+        SET status = :status,
+            downloadedBytes = :downloadedBytes,
+            totalBytes = :totalBytes,
+            localUri = :localUri,
+            errorMessage = :errorMessage
+        WHERE systemDownloadId = :downloadId
+        """
+    )
+    suspend fun updateStatus(
+        downloadId: Long,
+        status: String,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        localUri: String,
+        errorMessage: String?
+    )
+
+    @Query("DELETE FROM portal_downloads WHERE systemDownloadId = :downloadId")
+    suspend fun deleteById(downloadId: Long)
+
+    @Query("DELETE FROM portal_downloads")
+    suspend fun clearAll()
+}
+
 @Database(
-    entities = [AppSettingsEntity::class, DownloadRecordEntity::class],
-    version = 2,
+    entities = [AppSettingsEntity::class, DownloadRecordEntity::class, PortalDownloadEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun settingsDao(): SettingsDao
     abstract fun downloadRecordDao(): DownloadRecordDao
+    abstract fun portalDownloadDao(): PortalDownloadDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -117,6 +156,31 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE download_records ADD COLUMN errorMessage TEXT")
                 db.execSQL("ALTER TABLE download_records ADD COLUMN verifiedIntegrity INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE download_records ADD COLUMN completedAt INTEGER")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_settings ADD COLUMN portalUrl TEXT NOT NULL DEFAULT 'http://30.10.10.10/'")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `portal_downloads` (
+                        `systemDownloadId` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `sourceUrl` TEXT NOT NULL,
+                        `refererUrl` TEXT,
+                        `mimeType` TEXT,
+                        `status` TEXT NOT NULL,
+                        `downloadedBytes` INTEGER NOT NULL,
+                        `totalBytes` INTEGER NOT NULL,
+                        `localUri` TEXT NOT NULL,
+                        `errorMessage` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`systemDownloadId`)
+                    )
+                    """.trimIndent()
+                )
             }
         }
     }
