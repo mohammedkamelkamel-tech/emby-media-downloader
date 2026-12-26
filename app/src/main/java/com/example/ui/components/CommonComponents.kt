@@ -96,10 +96,12 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.AppMode
+import com.example.domain.model.AppTab
 import com.example.domain.model.ConnectionStatus
 import com.example.domain.model.EmbySession
 import com.example.domain.model.MediaFormatters
 import com.example.domain.model.MediaSortOption
+import com.example.domain.model.PortalConnectionStatus
 import com.example.domain.model.SelectionCheckState
 import com.example.domain.selection.BatchSelectionState
 import com.example.ui.MainUiState
@@ -107,12 +109,16 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
 fun TopConnectionHeader(
+    activeTab: AppTab,
     appMode: AppMode,
     portalUrl: String,
+    portalConnectionStatus: PortalConnectionStatus,
     connectionStatus: ConnectionStatus,
     session: EmbySession?,
     isRefreshing: Boolean,
-    onSelectAppMode: (AppMode) -> Unit,
+    onOpenSources: () -> Unit,
+    onOpenFirstSource: () -> Unit,
+    onOpenSecondSource: () -> Unit,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -140,17 +146,26 @@ fun TopConnectionHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    if (appMode == AppMode.PORTAL) {
-                        PortalModeStatusBadge(portalUrl = portalUrl)
-                    } else {
-                        ConnectionStatusBadge(
-                            status = connectionStatus,
-                            session = session
-                        )
+                    when {
+                        activeTab == AppTab.SOURCES -> {
+                            SourcesHubStatusBadge()
+                        }
+                        appMode == AppMode.PORTAL -> {
+                            PortalModeStatusBadge(
+                                portalUrl = portalUrl,
+                                portalStatus = portalConnectionStatus
+                            )
+                        }
+                        else -> {
+                            ConnectionStatusBadge(
+                                status = connectionStatus,
+                                session = session
+                            )
+                        }
                     }
                 }
 
-                if (appMode == AppMode.EMBY) {
+                if (activeTab != AppTab.SOURCES && appMode == AppMode.EMBY) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -205,31 +220,40 @@ fun TopConnectionHeader(
                 }
             }
 
-            // Sleek 2-mode pill toggle: Estiraha Portal (WebView) | Emby Library
+            // Quick switcher bar: مصادر المحتوى | الاستراحة الأولى | الاستراحة الثانية
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 12.dp)
                     .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ModePillButton(
-                    label = stringResource(R.string.mode_portal),
-                    icon = Icons.Filled.Language,
-                    selected = appMode == AppMode.PORTAL,
-                    onClick = { onSelectAppMode(AppMode.PORTAL) },
+                    label = stringResource(R.string.tab_sources),
+                    icon = Icons.Filled.Storage,
+                    selected = activeTab == AppTab.SOURCES,
+                    onClick = onOpenSources,
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("mode_portal_button")
+                        .testTag("mode_sources_button")
                 )
                 ModePillButton(
                     label = stringResource(R.string.mode_emby),
                     icon = Icons.Filled.VideoLibrary,
-                    selected = appMode == AppMode.EMBY,
-                    onClick = { onSelectAppMode(AppMode.EMBY) },
+                    selected = activeTab != AppTab.SOURCES && appMode == AppMode.EMBY,
+                    onClick = onOpenFirstSource,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("mode_emby_button")
+                )
+                ModePillButton(
+                    label = stringResource(R.string.mode_portal),
+                    icon = Icons.Filled.Language,
+                    selected = activeTab != AppTab.SOURCES && appMode == AppMode.PORTAL,
+                    onClick = onOpenSecondSource,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mode_portal_button")
                 )
             }
 
@@ -244,16 +268,52 @@ fun TopConnectionHeader(
 }
 
 @Composable
-private fun PortalModeStatusBadge(portalUrl: String) {
-    val compactHost = portalUrl
-        .removePrefix("http://")
-        .removePrefix("https://")
-        .trimEnd('/')
+private fun SourcesHubStatusBadge() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+            .testTag("sources_hub_status_badge")
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "مصادر المحتوى • مصدران مستقلان",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun PortalModeStatusBadge(
+    portalUrl: String,
+    portalStatus: PortalConnectionStatus
+) {
+    val compactHost = portalUrl
+        .removePrefix("http://")
+        .removePrefix("https://")
+        .trimEnd('/')
+    val (dotColor, containerColor) = when (portalStatus) {
+        PortalConnectionStatus.REACHABLE -> MaterialTheme.colorScheme.secondary to MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+        PortalConnectionStatus.TESTING -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+        PortalConnectionStatus.UNREACHABLE -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+        PortalConnectionStatus.UNTESTED -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceVariant
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 3.dp)
             .testTag("portal_status_badge")
     ) {
@@ -261,7 +321,7 @@ private fun PortalModeStatusBadge(portalUrl: String) {
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondary)
+                .background(dotColor)
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
@@ -308,19 +368,19 @@ private fun ModePillButton(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

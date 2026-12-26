@@ -36,7 +36,8 @@ class MainActivity : ComponentActivity() {
                 repository = container.repository,
                 downloadEngine = container.downloadEngine,
                 storageTargetFactory = container.storageTargetFactory,
-                portalDownloadManager = container.portalDownloadManager
+                portalDownloadManager = container.portalDownloadManager,
+                portalConnectivityChecker = container.portalConnectivityChecker
             )
         )[MainViewModel::class.java]
 

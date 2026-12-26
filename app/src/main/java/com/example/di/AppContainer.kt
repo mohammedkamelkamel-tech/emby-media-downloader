@@ -88,6 +88,12 @@ class AppContainer private constructor(context: Context) {
             portalDownloadDao = database.portalDownloadDao()
         )
 
+    /** Independent HTTP probe for Source 2 (Second Estiraha) — never shares Emby headers or tokens. */
+    val portalConnectivityChecker: com.example.data.remote.PortalConnectivityChecker =
+        com.example.data.remote.PortalConnectivityChecker(
+            plainHttpClient = okHttpClient
+        )
+
     /**
      * Authenticated Coil ImageLoader that attaches X-Emby-Token strictly to requests targeting
      * the authenticated Emby server host/port (never via query params and never to other hosts).

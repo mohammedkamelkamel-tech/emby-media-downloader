@@ -89,6 +89,14 @@ fun PortalWebViewScreen(
     detectedMedia: List<DetectedPortalMedia>,
     onMediaDetected: (DetectedPortalMedia) -> Unit,
     onClearDetectedMedia: () -> Unit,
+    onPageInspected: (
+        url: String,
+        title: String?,
+        hasSessionCookies: Boolean,
+        videoTagsCount: Int,
+        directDownloadLinksCount: Int
+    ) -> Unit = { _, _, _, _, _ -> },
+    onPageLoadError: (String) -> Unit = {},
     onDownloadRequested: (
         url: String,
         refererUrl: String?,
@@ -103,7 +111,7 @@ fun PortalWebViewScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var currentUrl by remember { mutableStateOf(portalHomeUrl) }
-    var currentTitle by remember { mutableStateOf("بوابة الاستراحة") }
+    var currentTitle by remember { mutableStateOf("الاستراحة الثانية") }
     var loadProgress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -183,16 +191,39 @@ fun PortalWebViewScreen(
                 override fun onPageFinished(view: WebView?, url: String?) {
                     isLoading = false
                     loadProgress = 100
-                    if (!url.isNullOrBlank()) {
-                        currentUrl = url
-                    }
+                    val loadedUrl = url?.takeIf { it.isNotBlank() } ?: currentUrl
+                    currentUrl = loadedUrl
                     if (!view?.title.isNullOrBlank()) {
                         currentTitle = view?.title.orEmpty()
                     }
                     canGoBack = view?.canGoBack() == true
                     canGoForward = view?.canGoForward() == true
                     // Persist login session cookies reliably to disk
-                    CookieManager.getInstance().flush()
+                    val cm = CookieManager.getInstance()
+                    cm.flush()
+                    val hasCookies = !runCatching { cm.getCookie(portalHomeUrl) }.getOrNull().isNullOrBlank() ||
+                        !runCatching { cm.getCookie(loadedUrl) }.getOrNull().isNullOrBlank()
+
+                    // Passively inspect available playback & download capabilities (read-only counts)
+                    val inspectScript = """
+                        (function(){
+                            try {
+                                var v = document.querySelectorAll('video').length;
+                                var links = Array.prototype.slice.call(document.querySelectorAll('a[href],a[download]'));
+                                var dl = links.filter(function(a){
+                                    var h = (a.getAttribute('href') || '').toLowerCase();
+                                    return a.hasAttribute('download') || /\.(mp4|mkv|m4v|webm|mov|avi)(\?|$)/.test(h);
+                                }).length;
+                                return v + ',' + dl;
+                            } catch(e) { return '0,0'; }
+                        })();
+                    """.trimIndent()
+                    view?.evaluateJavascript(inspectScript) { rawResult ->
+                        val cleaned = rawResult?.trim('"')?.split(',')
+                        val videoCount = cleaned?.getOrNull(0)?.toIntOrNull() ?: 0
+                        val dlCount = cleaned?.getOrNull(1)?.toIntOrNull() ?: 0
+                        onPageInspected(loadedUrl, view.title, hasCookies, videoCount, dlCount)
+                    } ?: onPageInspected(loadedUrl, null, hasCookies, 0, 0)
                 }
 
                 override fun onReceivedError(
@@ -202,7 +233,9 @@ fun PortalWebViewScreen(
                 ) {
                     if (request?.isForMainFrame == true) {
                         isLoading = false
-                        pageErrorMessage = "تعذر الوصول إلى بوابة الاستراحة ($portalHomeUrl). تأكد من اتصالك بشبكة الاستراحة ثم أعد المحاولة."
+                        val errMsg = "تعذر الوصول إلى الاستراحة الثانية ($portalHomeUrl). تأكد من اتصالك بشبكة البوابة ثم أعد المحاولة."
+                        pageErrorMessage = errMsg
+                        onPageLoadError(errMsg)
                     }
                 }
 

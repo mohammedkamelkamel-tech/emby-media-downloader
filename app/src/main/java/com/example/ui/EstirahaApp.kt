@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalMovies
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -49,6 +50,7 @@ import com.example.ui.components.BatchSelectionSummaryBar
 import com.example.ui.components.LoginPromptPanel
 import com.example.ui.components.StatusFeedbackBanner
 import com.example.ui.components.TopConnectionHeader
+import com.example.ui.screens.ContentSourcesScreen
 import com.example.ui.screens.DownloadsScreen
 import com.example.ui.screens.MoviesScreen
 import com.example.ui.screens.PortalWebViewScreen
@@ -63,7 +65,14 @@ private data class NavTabSpec(
     val testTag: String
 )
 
+private val SourcesHubNavTabs = listOf(
+    NavTabSpec(AppTab.SOURCES, R.string.tab_sources, Icons.Filled.Storage, "nav_tab_sources"),
+    NavTabSpec(AppTab.DOWNLOADS, R.string.tab_downloads, Icons.Filled.Download, "nav_tab_downloads"),
+    NavTabSpec(AppTab.SETTINGS, R.string.tab_settings, Icons.Filled.Settings, "nav_tab_settings")
+)
+
 private val PortalNavTabs = listOf(
+    NavTabSpec(AppTab.SOURCES, R.string.tab_sources, Icons.Filled.Storage, "nav_tab_sources"),
     NavTabSpec(AppTab.PORTAL, R.string.tab_portal, Icons.Filled.Language, "nav_tab_portal"),
     NavTabSpec(AppTab.DOWNLOADS, R.string.tab_downloads, Icons.Filled.Download, "nav_tab_downloads"),
     NavTabSpec(AppTab.SETTINGS, R.string.tab_settings, Icons.Filled.Settings, "nav_tab_settings")
@@ -83,16 +92,25 @@ fun EstirahaApp(
     imageLoader: ImageLoader
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val visibleNavTabs = if (state.appMode == AppMode.PORTAL) PortalNavTabs else EmbyNavTabs
-    val homeTab = if (state.appMode == AppMode.PORTAL) AppTab.PORTAL else AppTab.MOVIES
+    val visibleNavTabs = when {
+        state.activeTab == AppTab.SOURCES -> SourcesHubNavTabs
+        state.appMode == AppMode.PORTAL -> PortalNavTabs
+        else -> EmbyNavTabs
+    }
 
     // Force Arabic RTL layout direction regardless of host system locale
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        BackHandler(enabled = state.activeTab != homeTab) {
-            if (state.activeTab == AppTab.SEASONS_EPISODES && state.activeSeason != null) {
-                viewModel.navigateBackFromEpisodesToSeasons()
-            } else {
-                viewModel.selectTab(homeTab)
+        BackHandler(enabled = state.activeTab != AppTab.SOURCES) {
+            when {
+                state.activeTab == AppTab.SEASONS_EPISODES && state.activeSeason != null -> {
+                    viewModel.navigateBackFromEpisodesToSeasons()
+                }
+                state.activeTab == AppTab.SERIES || state.activeTab == AppTab.SEASONS_EPISODES -> {
+                    viewModel.selectTab(AppTab.MOVIES)
+                }
+                else -> {
+                    viewModel.openSourcesPage()
+                }
             }
         }
 
@@ -104,12 +122,16 @@ fun EstirahaApp(
                 containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
                     TopConnectionHeader(
+                        activeTab = state.activeTab,
                         appMode = state.appMode,
                         portalUrl = state.portalUrl,
+                        portalConnectionStatus = state.portalConnectionStatus,
                         connectionStatus = state.connectionStatus,
                         session = state.session,
                         isRefreshing = state.isLoadingMovies || state.isLoadingSeries,
-                        onSelectAppMode = viewModel::selectAppMode,
+                        onOpenSources = viewModel::openSourcesPage,
+                        onOpenFirstSource = viewModel::openFirstSource,
+                        onOpenSecondSource = viewModel::openSecondSource,
                         onRefresh = viewModel::refreshLibraries,
                         onLogout = viewModel::logout,
                         onOpenSettings = { viewModel.selectTab(AppTab.SETTINGS) },
@@ -184,12 +206,24 @@ fun EstirahaApp(
 
                             Box(modifier = Modifier.weight(1f)) {
                                 when (state.activeTab) {
+                                    AppTab.SOURCES -> {
+                                        ContentSourcesScreen(
+                                            state = state,
+                                            onOpenFirstSource = viewModel::openFirstSource,
+                                            onTestFirstSource = viewModel::testServerConnection,
+                                            onOpenSecondSource = viewModel::openSecondSource,
+                                            onTestSecondSource = viewModel::testPortalConnection
+                                        )
+                                    }
+
                                     AppTab.PORTAL -> {
                                         PortalWebViewScreen(
                                             portalHomeUrl = state.portalUrl,
                                             detectedMedia = state.detectedPortalMedia,
                                             onMediaDetected = viewModel::onPortalMediaDetected,
                                             onClearDetectedMedia = viewModel::clearDetectedPortalMedia,
+                                            onPageInspected = viewModel::onPortalPageInspected,
+                                            onPageLoadError = viewModel::onPortalPageError,
                                             onDownloadRequested = { url, referer, ua, disposition, mime, title ->
                                                 viewModel.enqueuePortalDownload(
                                                     url = url,
@@ -313,6 +347,7 @@ fun EstirahaApp(
                                         SettingsScreen(
                                             state = state,
                                             onPortalUrlChange = viewModel::updatePortalUrlInput,
+                                            onTestPortalConnection = viewModel::testPortalConnection,
                                             onSavePortalUrl = viewModel::savePortalUrl,
                                             onResetPortalUrl = viewModel::resetPortalUrlToDefault,
                                             onClearPortalCookies = viewModel::clearPortalCookies,
@@ -332,6 +367,7 @@ fun EstirahaApp(
                         }
 
                         if (state.appMode == AppMode.EMBY &&
+                            state.activeTab != AppTab.SOURCES &&
                             state.activeTab != AppTab.DOWNLOADS &&
                             state.activeTab != AppTab.SETTINGS
                         ) {

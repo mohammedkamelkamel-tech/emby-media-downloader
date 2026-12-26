@@ -3,13 +3,49 @@ package com.example.domain.model
 import com.example.data.local.PortalDownloadEntity
 
 enum class AppMode {
-    PORTAL,
-    EMBY
+    EMBY,
+    PORTAL
 }
 
 enum class DownloadsSection {
-    PORTAL_MANAGER,
-    EMBY_ENGINE
+    EMBY_ENGINE,
+    PORTAL_MANAGER
+}
+
+enum class PortalConnectionStatus {
+    UNTESTED,
+    TESTING,
+    REACHABLE,
+    UNREACHABLE
+}
+
+/**
+ * Result of passively inspecting the Second Estiraha web portal (http://30.10.10.10/).
+ * Does NOT assume Emby API; reports only observed HTTP & HTML capabilities available to the user.
+ */
+data class PortalInspectionReport(
+    val testedUrl: String,
+    val httpCode: Int,
+    val contentType: String?,
+    val serverHeader: String?,
+    val pageTitle: String?,
+    val latencyMs: Long,
+    val hasLoginForm: Boolean,
+    val hasVideoPlayerTags: Boolean,
+    val hasDirectMediaLinks: Boolean,
+    val detectedLinksCount: Int = 0,
+    val hasSessionCookies: Boolean = false,
+    val checkedAtMillis: Long = System.currentTimeMillis()
+) {
+    val capabilitySummary: String
+        get() {
+            val hints = mutableListOf<String>()
+            if (hasLoginForm) hints += "نموذج تسجيل دخول ويب"
+            if (hasVideoPlayerTags) hints += "مشغل فيديو HTML5"
+            if (hasDirectMediaLinks || detectedLinksCount > 0) hints += "روابط تنزيل مباشر"
+            if (hints.isEmpty()) hints += "تصفح بوابة ويب قياسية (WebView)"
+            return hints.joinToString(" • ")
+        }
 }
 
 enum class PortalDownloadStatus(val raw: String) {

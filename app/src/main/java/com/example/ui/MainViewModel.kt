@@ -11,6 +11,8 @@ import com.example.data.download.PortalEnqueueResult
 import com.example.data.download.PreStartCheckResult
 import com.example.data.download.StorageTargetFactory
 import com.example.data.remote.EmbyResult
+import com.example.data.remote.PortalConnectivityChecker
+import com.example.data.remote.PortalProbeResult
 import com.example.data.repository.EmbyRepository
 import com.example.domain.model.AppMode
 import com.example.domain.model.AppTab
@@ -26,8 +28,10 @@ import com.example.domain.model.LiveDownloadMetrics
 import com.example.domain.model.MediaFormatters
 import com.example.domain.model.MediaSortOption
 import com.example.domain.model.MovieItem
+import com.example.domain.model.PortalConnectionStatus
 import com.example.domain.model.PortalDownloadItem
 import com.example.domain.model.PortalDownloadStatus
+import com.example.domain.model.PortalInspectionReport
 import com.example.domain.model.SeasonItem
 import com.example.domain.model.SelectionCheckState
 import com.example.domain.model.SeriesItem
@@ -54,22 +58,28 @@ data class OverwriteConflictDialogState(
 )
 
 data class MainUiState(
-    val appMode: AppMode = AppMode.PORTAL,
-    val activeTab: AppTab = AppTab.PORTAL,
-    val downloadsSection: DownloadsSection = DownloadsSection.PORTAL_MANAGER,
+    val appMode: AppMode = AppMode.EMBY,
+    val activeTab: AppTab = AppTab.SOURCES,
+    val downloadsSection: DownloadsSection = DownloadsSection.EMBY_ENGINE,
 
-    // Second Estiraha WebView Portal (http://30.10.10.10/)
+    // Source 2: Second Estiraha Independent WebView Portal (http://30.10.10.10/)
     val portalUrl: String = UrlValidator.DEFAULT_PORTAL_URL,
     val portalUrlInput: String = UrlValidator.DEFAULT_PORTAL_URL,
+    val portalConnectionStatus: PortalConnectionStatus = PortalConnectionStatus.UNTESTED,
+    val portalInspectionReport: PortalInspectionReport? = null,
+    val isTestingPortalConnection: Boolean = false,
+    val hasPortalSessionCookies: Boolean = false,
+    val portalConnectionError: String? = null,
     val detectedPortalMedia: List<DetectedPortalMedia> = emptyList(),
     val portalDownloads: List<PortalDownloadItem> = emptyList(),
 
-    // Emby Client state
+    // Source 1: First Estiraha Emby Media Server (http://30.30.30.30:8096)
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val session: EmbySession? = null,
     val serverPublicInfo: ServerPublicInfo? = null,
+    val embyConnectionError: String? = null,
 
-    // Credentials & Settings form
+    // Source 1 Credentials & Settings form
     val serverUrlInput: String = UrlValidator.DEFAULT_SERVER_URL,
     val usernameInput: String = "",
     val passwordInput: String = "",
@@ -164,7 +174,8 @@ class MainViewModel(
     private val repository: EmbyRepository,
     private val downloadEngine: MediaDownloadEngine,
     private val storageTargetFactory: StorageTargetFactory,
-    private val portalDownloadManager: PortalDownloadManager
+    private val portalDownloadManager: PortalDownloadManager,
+    private val portalConnectivityChecker: PortalConnectivityChecker
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState())
@@ -181,11 +192,13 @@ class MainViewModel(
             )
             downloadEngine.updateConcurrency(loaded.maxConcurrentDownloads)
             val spaceInfo = withContext(Dispatchers.IO) { currentStorageTarget.getStorageSpaceInfo() }
+            val hasPortalCookies = portalConnectivityChecker.hasSavedPortalCookies(loaded.portalUrl)
 
             _uiState.update {
                 it.copy(
                     portalUrl = loaded.portalUrl,
                     portalUrlInput = loaded.portalUrl,
+                    hasPortalSessionCookies = hasPortalCookies,
                     serverUrlInput = loaded.serverUrl,
                     usernameInput = loaded.username,
                     hasSavedEncryptedPassword = loaded.hasSavedEncryptedPassword,
@@ -251,32 +264,54 @@ class MainViewModel(
         }
     }
 
-    // --- Mode & Tab Navigation ---
+    // --- Dual-Source & Tab Navigation ---
 
-    fun selectAppMode(mode: AppMode) {
-        _uiState.update { state ->
-            val nextTab = when (mode) {
-                AppMode.PORTAL -> if (state.activeTab == AppTab.DOWNLOADS || state.activeTab == AppTab.SETTINGS) {
-                    state.activeTab
-                } else {
-                    AppTab.PORTAL
-                }
-                AppMode.EMBY -> if (state.activeTab == AppTab.PORTAL) AppTab.MOVIES else state.activeTab
-            }
-            val nextDownloadsSection = if (mode == AppMode.PORTAL) {
-                DownloadsSection.PORTAL_MANAGER
-            } else {
-                DownloadsSection.EMBY_ENGINE
-            }
-            state.copy(
-                appMode = mode,
-                activeTab = nextTab,
-                downloadsSection = nextDownloadsSection
+    fun openSourcesPage() {
+        val currentPortalUrl = _uiState.value.portalUrl
+        val hasCookies = portalConnectivityChecker.hasSavedPortalCookies(currentPortalUrl)
+        _uiState.update {
+            it.copy(
+                activeTab = AppTab.SOURCES,
+                hasPortalSessionCookies = hasCookies
             )
         }
     }
 
+    fun openFirstSource() {
+        _uiState.update {
+            it.copy(
+                appMode = AppMode.EMBY,
+                activeTab = AppTab.MOVIES,
+                downloadsSection = DownloadsSection.EMBY_ENGINE
+            )
+        }
+    }
+
+    fun openSecondSource() {
+        val currentPortalUrl = _uiState.value.portalUrl
+        val hasCookies = portalConnectivityChecker.hasSavedPortalCookies(currentPortalUrl)
+        _uiState.update {
+            it.copy(
+                appMode = AppMode.PORTAL,
+                activeTab = AppTab.PORTAL,
+                downloadsSection = DownloadsSection.PORTAL_MANAGER,
+                hasPortalSessionCookies = hasCookies
+            )
+        }
+    }
+
+    fun selectAppMode(mode: AppMode) {
+        when (mode) {
+            AppMode.EMBY -> openFirstSource()
+            AppMode.PORTAL -> openSecondSource()
+        }
+    }
+
     fun selectTab(tab: AppTab) {
+        if (tab == AppTab.SOURCES) {
+            openSourcesPage()
+            return
+        }
         _uiState.update { it.copy(activeTab = tab) }
         if (tab == AppTab.DOWNLOADS) {
             refreshStorageSpace()
@@ -297,10 +332,94 @@ class MainViewModel(
         _uiState.update { it.copy(statusMessage = null, isStatusError = false) }
     }
 
-    // --- Second Estiraha WebView Portal & Android DownloadManager ---
+    // --- Source 2: Second Estiraha Independent WebView Portal & Android DownloadManager ---
 
     fun updatePortalUrlInput(value: String) {
         _uiState.update { it.copy(portalUrlInput = value) }
+    }
+
+    /**
+     * Independently tests connectivity to Source 2 (http://30.10.10.10/) via plain HTTP.
+     * Never modifies Source 1 (Emby) state and never assumes Emby API.
+     */
+    fun testPortalConnection() {
+        val targetUrl = _uiState.value.portalUrlInput.ifBlank { _uiState.value.portalUrl }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isTestingPortalConnection = true,
+                    portalConnectionStatus = PortalConnectionStatus.TESTING,
+                    portalConnectionError = null,
+                    statusMessage = null
+                )
+            }
+            when (val result = portalConnectivityChecker.probePortal(targetUrl)) {
+                is PortalProbeResult.Reachable -> {
+                    _uiState.update {
+                        it.copy(
+                            isTestingPortalConnection = false,
+                            portalConnectionStatus = PortalConnectionStatus.REACHABLE,
+                            portalInspectionReport = result.report,
+                            hasPortalSessionCookies = result.report.hasSessionCookies,
+                            portalConnectionError = null,
+                            statusMessage = "الاستراحة الثانية متاحة وتستجيب (HTTP ${result.report.httpCode} • ${result.report.latencyMs}ms).",
+                            isStatusError = false
+                        )
+                    }
+                }
+                is PortalProbeResult.Unreachable -> {
+                    _uiState.update {
+                        it.copy(
+                            isTestingPortalConnection = false,
+                            portalConnectionStatus = PortalConnectionStatus.UNREACHABLE,
+                            portalConnectionError = result.message,
+                            statusMessage = result.message,
+                            isStatusError = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onPortalPageInspected(
+        url: String,
+        title: String?,
+        hasSessionCookies: Boolean,
+        videoTagsCount: Int,
+        directDownloadLinksCount: Int
+    ) {
+        _uiState.update { state ->
+            val previous = state.portalInspectionReport
+            val updatedReport = PortalInspectionReport(
+                testedUrl = url,
+                httpCode = previous?.httpCode ?: 200,
+                contentType = previous?.contentType ?: "text/html",
+                serverHeader = previous?.serverHeader,
+                pageTitle = title?.takeIf { it.isNotBlank() } ?: previous?.pageTitle,
+                latencyMs = previous?.latencyMs ?: 0L,
+                hasLoginForm = previous?.hasLoginForm ?: false,
+                hasVideoPlayerTags = videoTagsCount > 0 || (previous?.hasVideoPlayerTags == true),
+                hasDirectMediaLinks = directDownloadLinksCount > 0 || (previous?.hasDirectMediaLinks == true),
+                detectedLinksCount = maxOf(directDownloadLinksCount, state.detectedPortalMedia.size),
+                hasSessionCookies = hasSessionCookies
+            )
+            state.copy(
+                portalConnectionStatus = PortalConnectionStatus.REACHABLE,
+                portalConnectionError = null,
+                hasPortalSessionCookies = hasSessionCookies,
+                portalInspectionReport = updatedReport
+            )
+        }
+    }
+
+    fun onPortalPageError(errorMessage: String) {
+        _uiState.update {
+            it.copy(
+                portalConnectionStatus = PortalConnectionStatus.UNREACHABLE,
+                portalConnectionError = errorMessage
+            )
+        }
     }
 
     fun savePortalUrl() {
@@ -308,11 +427,16 @@ class MainViewModel(
         viewModelScope.launch {
             when (val res = repository.savePortalUrl(raw)) {
                 is EmbyResult.Success -> {
+                    val hasCookies = portalConnectivityChecker.hasSavedPortalCookies(res.data)
                     _uiState.update {
                         it.copy(
                             portalUrl = res.data,
                             portalUrlInput = res.data,
-                            statusMessage = "تم حفظ عنوان بوابة الاستراحة: ${res.data}",
+                            portalConnectionStatus = PortalConnectionStatus.UNTESTED,
+                            portalInspectionReport = null,
+                            portalConnectionError = null,
+                            hasPortalSessionCookies = hasCookies,
+                            statusMessage = "تم حفظ عنوان الاستراحة الثانية: ${res.data}",
                             isStatusError = false
                         )
                     }
@@ -335,8 +459,9 @@ class MainViewModel(
         portalDownloadManager.clearPortalCookies {
             _uiState.update {
                 it.copy(
+                    hasPortalSessionCookies = false,
                     detectedPortalMedia = emptyList(),
-                    statusMessage = "تم مسح جلسة وملفات Cookies بوابة الاستراحة من الجهاز.",
+                    statusMessage = "تم مسح جلسة وملفات Cookies الاستراحة الثانية فقط دون التأثير على الاستراحة الأولى.",
                     isStatusError = false
                 )
             }
@@ -467,6 +592,7 @@ class MainViewModel(
             _uiState.update {
                 it.copy(
                     isTestingConnection = true,
+                    embyConnectionError = null,
                     connectionStatus = if (it.session == null) ConnectionStatus.CONNECTING else it.connectionStatus,
                     statusMessage = null
                 )
@@ -477,8 +603,9 @@ class MainViewModel(
                         it.copy(
                             isTestingConnection = false,
                             serverPublicInfo = result.data,
+                            embyConnectionError = null,
                             connectionStatus = if (it.session != null) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED,
-                            statusMessage = "تم الاتصال بنجاح بخادم ${result.data.serverName} (الإصدار ${result.data.version})",
+                            statusMessage = "الاستراحة الأولى متاحة: ${result.data.serverName} (Emby ${result.data.version})",
                             isStatusError = false
                         )
                     }
@@ -487,6 +614,8 @@ class MainViewModel(
                     _uiState.update {
                         it.copy(
                             isTestingConnection = false,
+                            serverPublicInfo = null,
+                            embyConnectionError = result.message,
                             connectionStatus = if (it.session != null) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED,
                             statusMessage = result.message,
                             isStatusError = true
@@ -1260,7 +1389,8 @@ class MainViewModel(
         private val repository: EmbyRepository,
         private val downloadEngine: MediaDownloadEngine,
         private val storageTargetFactory: StorageTargetFactory,
-        private val portalDownloadManager: PortalDownloadManager
+        private val portalDownloadManager: PortalDownloadManager,
+        private val portalConnectivityChecker: PortalConnectivityChecker
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1268,7 +1398,8 @@ class MainViewModel(
                 repository = repository,
                 downloadEngine = downloadEngine,
                 storageTargetFactory = storageTargetFactory,
-                portalDownloadManager = portalDownloadManager
+                portalDownloadManager = portalDownloadManager,
+                portalConnectivityChecker = portalConnectivityChecker
             ) as T
         }
     }

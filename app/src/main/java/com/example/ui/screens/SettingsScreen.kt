@@ -66,6 +66,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 fun SettingsScreen(
     state: MainUiState,
     onPortalUrlChange: (String) -> Unit,
+    onTestPortalConnection: () -> Unit,
     onSavePortalUrl: () -> Unit,
     onResetPortalUrl: () -> Unit,
     onClearPortalCookies: () -> Unit,
@@ -89,10 +90,10 @@ fun SettingsScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Estiraha Second Portal (WebView + Cookies + DownloadManager) Card
+        // Source 2: Second Estiraha Independent WebView Portal Card
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
             shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .fillMaxWidth()
@@ -108,7 +109,7 @@ fun SettingsScreen(
                 Text(
                     text = stringResource(R.string.settings_portal_section),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.secondary
                 )
 
                 Text(
@@ -132,8 +133,29 @@ fun SettingsScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    OutlinedButton(
+                        onClick = onTestPortalConnection,
+                        enabled = !state.isTestingPortalConnection,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("settings_test_portal_button")
+                    ) {
+                        if (state.isTestingPortalConnection) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(
+                                imageVector = if (state.portalInspectionReport != null) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_test_connection))
+                        }
+                    }
+
                     Button(
                         onClick = onSavePortalUrl,
                         modifier = Modifier
@@ -147,7 +169,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_save_portal_url))
+                        Text(stringResource(R.string.action_save_settings))
                     }
 
                     OutlinedButton(
